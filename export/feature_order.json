@@ -1,0 +1,86 @@
+[
+  {
+    "index": 0,
+    "name": "hr_mean",
+    "units": "bpm",
+    "type": "float",
+    "description": "Daily mean heart rate"
+  },
+  {
+    "index": 1,
+    "name": "hr_min",
+    "units": "bpm",
+    "type": "float",
+    "description": "Daily minimum heart rate"
+  },
+  {
+    "index": 2,
+    "name": "hr_max",
+    "units": "bpm",
+    "type": "float",
+    "description": "Daily maximum heart rate"
+  },
+  {
+    "index": 3,
+    "name": "temperature",
+    "units": "degC",
+    "type": "float",
+    "description": "Ambient temperature"
+  },
+  {
+    "index": 4,
+    "name": "humidity",
+    "units": "percent",
+    "type": "float",
+    "description": "Relative humidity"
+  },
+  {
+    "index": 5,
+    "name": "pressure",
+    "units": "hPa",
+    "type": "float",
+    "description": "Barometric pressure"
+  },
+  {
+    "index": 6,
+    "name": "pm2_5",
+    "units": "ug/m3",
+    "type": "float",
+    "description": "Fine particulate matter"
+  },
+  {
+    "index": 7,
+    "name": "aqi",
+    "units": "index (1-5)",
+    "type": "float",
+    "description": "Air Quality Index"
+  },
+  {
+    "index": 8,
+    "name": "pef_pct_personal_best",
+    "units": "percent",
+    "type": "float",
+    "description": "PEF as % of personal best"
+  },
+  {
+    "index": 9,
+    "name": "pef_pct_roll3_mean",
+    "units": "percent",
+    "type": "float",
+    "description": "3-day rolling mean PEF %"
+  },
+  {
+    "index": 10,
+    "name": "total_relief_puffs",
+    "units": "count",
+    "type": "float",
+    "description": "Daily relief inhaler puff count"
+  },
+  {
+    "index": 11,
+    "name": "total_steps",
+    "units": "count",
+    "type": "float",
+    "description": "Daily step count"
+  }
+]
