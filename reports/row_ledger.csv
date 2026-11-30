@@ -1,0 +1,10 @@
+step_name,file,rows_in,rows_out,rows_removed,reason
+clean_dailyquestionnaire,dailyquestionnaire.csv,1583,1583,0,No rows dropped; parsed types and triggers
+clean_weeklyquestionnaire,weeklyquestionnaire.csv,324,324,0,No rows dropped; parsed visit counts and offsets
+clean_peakflow,peakflow.csv,1516,1513,3,Moved negative-date pre-study rows to pre_study/peakflow_pre_study.parquet
+clean_smartinhaler,smartinhaler.csv,2904,1990,914,Moved 23 pre-study rows to pre_study/ and 891 Fostair preventer rows to smartinhaler_preventer.parquet
+clean_environment,environment.csv,1657,1657,0,No rows dropped; added missing indicators and pollen ordinal columns
+clean_patient_info,patient_info.csv,22,22,0,Saved patient info reference table
+clean_endquestionnaire,endquestionnaire.csv,14,14,0,Saved end of study survey responses
+clean_smartwatch_pre_study,smartwatch1-3.csv,2101829,2101759,70,Separated 70 negative date rows to pre_study/smartwatch_pre_study.parquet
+clean_smartwatch_daily_agg,smartwatch1-3_study_minutes,2101759,1566,2100193,"Aggregated 2,101,759 minute readings into 1,566 patient-day summaries"
