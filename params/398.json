@@ -1,0 +1,9 @@
+{
+  "user_key": 398,
+  "history_days": 12,
+  "optimal_threshold": 0.5,
+  "platt_a": 1.0,
+  "platt_b": 0.0,
+  "shrinkage_lambda": 0.0,
+  "patient_prior_rate": 0.0
+}
