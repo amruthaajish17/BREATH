@@ -8,3 +8,4 @@ clean_patient_info,patient_info.csv,22,22,0,Saved patient info reference table
 clean_endquestionnaire,endquestionnaire.csv,14,14,0,Saved end of study survey responses
 clean_smartwatch_pre_study,smartwatch1-3.csv,2101829,2101759,70,Separated 70 negative date rows to pre_study/smartwatch_pre_study.parquet
 clean_smartwatch_daily_agg,smartwatch1-3_study_minutes,2101759,1566,2100193,"Aggregated 2,101,759 minute readings into 1,566 patient-day summaries"
+define_labels,interim_tables_union,1850,1850,0,Derived multi-rule composite asthma attack label
