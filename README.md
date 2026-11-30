@@ -1,65 +1,77 @@
 # BREATH: Early-Warning Asthma Attack Risk Model & Edge Personalization
 
-BREATH is an end-to-end machine learning system for predicting next-day asthma exacerbation risk from ambulatory patient monitoring streams (spirometry, digital inhalers, wearable physiology, and local environmental metrics). The pipeline evaluates population-level modeling, local explainability, microcontroller deployment (ESP32), physiological simulation, and per-patient recalibration.
+BREATH is a machine learning system for predicting next-day asthma exacerbation risk from multimodal ambulatory monitoring streams (spirometry, digital inhalers, wearable physiology, and micro-environmental telemetry). The platform bridges population-level risk modeling with embedded microcontroller inference and rolling per-patient recalibration.
 
-## Cohort & Dataset
-This project utilizes the open **AAMOS-00** dataset (22 asthma patients monitored across longitudinal phase-2 ambulatory settings):
-- **Reference**: Tsang et al., *A continuous ambulatory monitoring study of asthma patients (AAMOS-00)*, Scientific Data 10, 370 (2023). [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-- Multimodal data streams:
-  - Daily & weekly clinical questionnaires (symptoms, limitations, oral steroid escalation, medical visits).
-  - Peak Expiratory Flow (PEF) spirometry measurements.
-  - Smart inhaler actuation logs (differentiating preventer vs. short-acting beta-agonist relief puffs).
-  - Micro-environmental monitoring (AQI, PM2.5, PM10, ozone, NO2, temperature, humidity, pollen counts).
-  - Continuous smartwatch actigraphy (heart rate, step cadence, sleep, activity states).
+## 1. General Tech Stack
+- **Core Runtime:** Python 3.11+
+- **Data Engineering & Formats:** Pandas, NumPy, PyArrow (Apache Parquet)
+- **Machine Learning & Calibration:** Scikit-Learn (Random Forest, Logistic Regression, Isotonic Regression)
+- **Model Explainability:** SHAP (TreeExplainer)
+- **Embedded C Generation:** emlearn (C99 standalone inline tree ensemble)
+- **Verification & Testing:** PyTest
+- **Target Microcontroller Architecture:** Espressif ESP32-WROOM-32 (Xtensa 32-bit LX6)
 
-## Architecture & Pipeline
-1. **Ingestion & Data Sanitization** (`src/clean.py`):
-   - Type coercion against data dictionary schemas.
-   - Parsing multi-value clinical survey fields and trigger encoding.
-   - Clinical filtering (relief bronchodilator selection, implausible PEF screening).
-   - Strict temporal audit and row ledger logging (`reports/row_ledger.csv`).
-2. **Clinical Attack Definition** (`src/labels.py`):
-   - Multi-criterion composite exacerbation label (spirometric drops below 80% baseline, high rescue inhaler utilization, systemic steroid escalation/hospital admissions).
-3. **Temporal Feature Engineering** (`src/features.py`):
-   - Strict non-leaking feature windows (rolling 3-day and 7-day physiological trends, multi-day lag features).
-   - Target separation: next-day prediction horizon ($t+1$).
-4. **Population Baseline Model** (`src/train_baseline.py`):
-   - Balanced Random Forest with Leave-One-Patient-Out (LOPO) cross-validation.
-   - Rigorous benchmarking against majority-class and persistence heuristics.
-5. **Model Explainability** (`src/explain.py`):
-   - SHAP TreeExplainer for per-prediction physiological feature attribution and global impact analysis.
-6. **Embedded Edge Export** (`src/export_edge.py`):
-   - Quantized and pruned tree ensemble exported to C header format (`export/risk_model.h`) for ESP32 microcontroller runtime.
-7. **Synthetic Patient Simulator** (`simulator/`):
-   - Physiological patient simulation engine fitted on real cohort parameters with controlled environmental sensitivity drift.
-8. **Per-Patient Recalibration** (`src/personalize.py`, `src/evaluate_personalization.py`):
-   - Online threshold adaptation, isotonic calibration, and leaf-weight shrinkage using strictly causal past observations.
+## 2. Methodology & Approach
+- **Cohort & Data Foundations:** Built on the open **AAMOS-00** dataset (Tsang et al., *Scientific Data*, 2023; CC BY 4.0), comprising 22 patients monitored longitudinally in ambulatory settings.
+- **Strict Non-Leaking Temporal Windows:** Daily observations are strictly causal ($days \le t$). Feature transformations, rolling windows, and imputers are isolated to historical training intervals to eliminate future information leakage. Target is shifted to day $t+1$.
+- **Population Baseline & Leave-One-Patient-Out (LOPO):** Evaluated across eligible patients with LOPO cross-validation and benchmarked against majority class and persistence heuristics.
+- **Embedded Edge Inference:** Pruning and quantizing the ensemble to an ultra-lightweight C header (`risk_model.h`) suitable for real-time execution in ESP32 Flash/RAM constraints.
+- **Physiological Simulation & Drift Adaptation:** A synthetic cohort generator with controlled environmental sensitivity drift evaluates longitudinal recovery and per-patient threshold adaptation versus a static population model.
 
-## Project Structure
+## 3. High-Level Architecture
 ```text
-breath-ml/
-├── data/
-│   ├── raw/             # Original AAMOS-00 CSVs (read-only)
-│   ├── interim/         # Cleaned parquet artifacts
-│   └── processed/       # Model-ready feature tables
-├── docs/                # Clinical data dictionary and schema documentation
-├── src/                 # Data processing, modeling, and evaluation modules
-├── models/              # Serialized model artifacts
-├── export/              # ESP32 C headers and feature contracts
-├── simulator/           # Synthetic cohort generator and physiological drift engine
-├── params/              # Per-patient recalibration parameters
-├── reports/             # Empirical findings, audit logs, and figure assets
-└── tests/               # Unit, integrity, and anti-leakage test suites
+Raw Ambulatory Telemetry
+(Spirometry, Smart Inhalers, Smartwatch Actigraphy, Weather/AQI)
+                          │
+                          ▼
+            [ Data Sanitization & Ingestion ]
+                          │
+                          ▼
+            [ Clinical Attack Label Derivation ]
+                          │
+                          ▼
+        [ Non-Leaking Temporal Feature Pipeline ]
+                          │
+        ┌─────────────────┴─────────────────┐
+        ▼                                   ▼
+ [ Population Baseline ]           [ Compact Edge Model ]
+   (LOPO Cross-Val, SHAP)             (emlearn C Header -> ESP32)
+        │
+        ▼
+ [ Longitudinal Evaluation ] ◄───── [ Synthetic Patient Simulator ]
+ (Rolling Per-Patient Recalibration)     (Controlled Physiological Drift)
 ```
 
-## Setup & Execution
+### Folder Architecture & Process Documentation
+For granular, step-by-step implementation details, refer to the dedicated `PROCESS.md` in each respective folder:
+- **`src/PROCESS.md`**: Core data processing, modeling, explanation, and recalibration pipelines.
+- **`simulator/PROCESS.md`**: Cohort distribution fitting, environment resampling, and drift simulation mechanics.
+- **`export/PROCESS.md`**: C header export, firmware contract, and memory utilization profiles.
+- **`params/PROCESS.md`**: Per-patient calibration parameter schemas and OTA payload specifications.
+- **`reports/PROCESS.md`**: Step-by-step reports index, audit ledger arithmetic, and figure artifacts.
+- **`tests/PROCESS.md`**: Unit test architecture, invariant checks, and anti-leakage verification.
+
+## 4. Setup & Implementation Overview
 ```bash
+# Clone the repository
+git clone https://github.com/amruthaajish17/BREATH.git
+cd BREATH
+
 # Install dependencies
 pip install -r requirements.txt
 
-# Run data inventory
-python src/inventory.py
-
-# Execute test suite
+# Run the complete test suite
 pytest
+
+# Execute the end-to-end pipeline
+python src/inventory.py
+python src/clean.py
+python src/labels.py
+python src/features.py
+python src/train_baseline.py
+python src/explain.py
+python src/export_edge.py
+python simulator/patient_simulator.py
+python src/personalize.py
+python src/evaluate_personalization.py
 ```
