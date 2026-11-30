@@ -1,0 +1,35 @@
+{
+  "pef_best": {
+    "mean": 469.77272727272725,
+    "std": 80.02198020554926,
+    "min": 325.0,
+    "max": 650.0
+  },
+  "resting_hr": {
+    "mean": 82.24395815534052,
+    "std": 5.645655765666034,
+    "min": 72.34614201147359,
+    "max": 91.03919491525424
+  },
+  "daily_relief_puffs": {
+    "mean": 2.4378315284405656,
+    "std": 2.3853002562108325,
+    "min": 0.0,
+    "max": 9.695652173913043
+  },
+  "baseline_attack_rate": {
+    "mean": 0.32119453011584026,
+    "std": 0.3036592749128403,
+    "min": 0.0,
+    "max": 0.9444444444444444
+  },
+  "environmental_sensitivities": {
+    "pm2_5_weight": 0.035,
+    "pollen_weight": 0.18,
+    "temp_drop_weight": 0.045
+  },
+  "drift_spec": {
+    "drift_day": 90,
+    "sensitivity_multiplier": 1.5
+  }
+}
