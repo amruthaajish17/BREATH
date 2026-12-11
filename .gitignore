@@ -64,3 +64,9 @@ Things to Learn*
 Thumbs.db
 .vscode/
 .idea/
+
+# Frontend & temporary ML clone
+ml-repo/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
