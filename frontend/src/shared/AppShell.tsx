@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { Activity, Bell, CheckCircle2, Home, Settings, Wind, X } from 'lucide-react';
+import { Activity, Bell, CheckCircle2, Home, MessageSquare, Settings, X } from 'lucide-react';
 import { useBreathStore } from '../store/useBreathStore';
 import { Sidebar } from './Sidebar';
 import { OfflineBanner } from './OfflineBanner';
@@ -8,21 +8,24 @@ import { DeveloperPanel } from './DeveloperPanel';
 
 export function AppShell() {
   const [collapsed, setCollapsed] = useState(false);
-  const { role, isOffline, pendingQueueCount, toastMessage, clearToast } = useBreathStore();
+  const { role, isOffline, pendingQueueCount, toastMessage, clearToast, alerts, messages } = useBreathStore();
+  const activeAlertCount = alerts.filter((a) => a.status === 'New').length;
+  const unreadMessageCount = messages.filter((m) => m.sender !== (role === 'caregiver' ? 'Caregiver' : 'Patient')).length > 0 ? 1 : 0;
 
   const mobileLinks =
     role === 'caregiver'
       ? [
           { to: '/caregiver/home', label: 'Overview', icon: Home },
           { to: '/caregiver/trends', label: 'Trends', icon: Activity },
-          { to: '/caregiver/alerts', label: 'Alerts', icon: Bell },
+          { to: '/caregiver/alerts', label: 'Alerts', icon: Bell, alertCount: activeAlertCount },
+          { to: '/caregiver/messages', label: 'Messages', icon: MessageSquare, msgCount: unreadMessageCount },
           { to: '/caregiver/settings', label: 'Settings', icon: Settings },
         ]
       : [
           { to: '/patient/home', label: 'Home', icon: Home },
           { to: '/patient/trends', label: 'Trends', icon: Activity },
-          { to: '/patient/environment', label: 'Env', icon: Wind },
-          { to: '/patient/alerts', label: 'Alerts', icon: Bell },
+          { to: '/patient/alerts', label: 'Alerts', icon: Bell, alertCount: activeAlertCount },
+          { to: '/patient/messages', label: 'Messages', icon: MessageSquare, msgCount: unreadMessageCount },
           { to: '/patient/settings', label: 'Settings', icon: Settings },
         ];
 
@@ -59,7 +62,7 @@ export function AppShell() {
           </div>
         )}
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-7 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 p-4 pb-24 md:pb-7 sm:p-6 lg:p-7 max-w-[1440px] w-full mx-auto">
           <Outlet />
         </main>
       </div>
@@ -69,12 +72,15 @@ export function AppShell() {
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-color)',
+          paddingBottom: 'env(safe-area-inset-bottom, 0px)',
         }}
         className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t flex justify-around py-1.5"
         aria-label="Mobile navigation"
       >
         {mobileLinks.map((item) => {
           const Icon = item.icon;
+          const alertCount = 'alertCount' in item ? item.alertCount ?? 0 : 0;
+          const msgCount = 'msgCount' in item ? item.msgCount ?? 0 : 0;
           return (
             <NavLink
               key={item.to}
@@ -82,9 +88,26 @@ export function AppShell() {
               style={({ isActive }) => ({
                 color: isActive ? 'var(--accent-primary)' : 'var(--text-secondary)',
               })}
-              className="flex flex-col items-center justify-center px-2 py-1 text-[11px] font-medium min-w-[48px] min-h-[48px]"
+              className="relative flex flex-col items-center justify-center px-2 py-1 text-[11px] font-medium min-w-[48px] min-h-[48px]"
             >
-              <Icon className="h-5 w-5 mb-0.5" aria-hidden="true" />
+              <div className="relative">
+                <Icon className="h-5 w-5 mb-0.5" aria-hidden="true" />
+                {alertCount > 0 && (
+                  <span
+                    className="absolute -top-1 -right-1.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--bg-surface)]"
+                    style={{ backgroundColor: 'var(--status-alert)' }}
+                    aria-label={`${alertCount} active alerts`}
+                  />
+                )}
+                {msgCount > 0 && (
+                  <span
+                    className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-bold text-white flex items-center justify-center"
+                    style={{ backgroundColor: 'var(--accent-primary)' }}
+                  >
+                    {msgCount}
+                  </span>
+                )}
+              </div>
               <span>{item.label}</span>
             </NavLink>
           );
