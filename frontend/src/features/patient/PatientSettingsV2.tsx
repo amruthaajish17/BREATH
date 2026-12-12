@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Accessibility,
+  ArrowLeft,
   Bell,
   ChevronRight,
   HeartPulse,
@@ -61,6 +62,7 @@ export function PatientSettings() {
   const [deviceView, setDeviceView] = useState<null | 'pair' | 'rename' | 'diagnostics'>(null);
   const [deviceNameInput, setDeviceNameInput] = useState(device.name);
   const [deviceRenameNotice, setDeviceRenameNotice] = useState<string | null>(null);
+  const [mobileSubpageOpen, setMobileSubpageOpen] = useState(false);
 
   const navItems: { id: Tab; label: string; icon: typeof User }[] = role === 'patient'
     ? [
@@ -88,11 +90,132 @@ export function PatientSettings() {
     <div className="space-y-5">
       <header><h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Settings</h1><p className="mt-1 text-sm" style={{ color: 'var(--text-secondary)' }}>{role === 'patient' ? 'Account, monitoring, devices and personalisation.' : 'Caregiver account, patients and privacy.'}</p></header>
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
-        <nav aria-label="Settings categories" className="h-fit rounded-xl border p-2 lg:sticky lg:top-5 flex lg:flex-col gap-1 overflow-x-auto" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}>
-          {navItems.map((item) => { const Icon = item.icon; const active = tab === item.id; return <button key={item.id} type="button" onClick={() => setTab(item.id)} className="flex min-h-11 shrink-0 items-center gap-2.5 rounded-lg px-3 text-sm font-semibold lg:w-full" style={{ backgroundColor: active ? 'var(--accent-soft)' : 'transparent', color: active ? 'var(--accent-primary)' : 'var(--text-secondary)' }}><Icon className="h-4 w-4 shrink-0" /><span className="whitespace-nowrap lg:whitespace-normal lg:text-left">{item.label}</span></button>; })}
+        {/* Desktop/Tablet Sidebar Navigation (unchanged) */}
+        <nav aria-label="Settings categories" className="hidden lg:flex lg:flex-col h-fit rounded-xl border p-2 lg:sticky lg:top-5 gap-1" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}>
+          {navItems.map((item) => { const Icon = item.icon; const active = tab === item.id; return <button key={item.id} type="button" onClick={() => setTab(item.id)} className="flex min-h-11 shrink-0 items-center gap-2.5 rounded-lg px-3 text-sm font-semibold lg:w-full" style={{ backgroundColor: active ? 'var(--accent-soft)' : 'transparent', color: active ? 'var(--accent-primary)' : 'var(--text-secondary)' }}><Icon className="h-4 w-4 shrink-0" /><span className="whitespace-normal text-left">{item.label}</span></button>; })}
         </nav>
 
-        <div className="min-w-0">
+        {/* Mobile Native Settings Landing Page */}
+        {!mobileSubpageOpen && (
+          <div className="lg:hidden space-y-5">
+            {/* Account */}
+            <section className="space-y-2">
+              <h2 className="px-1 text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">Account</h2>
+              <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] overflow-hidden divide-y divide-[var(--border-color)]">
+                <div className="flex items-center gap-3 p-4">
+                  <div className="grid h-12 w-12 place-items-center rounded-full text-base font-bold shrink-0" style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-primary)' }}>
+                    {role === 'caregiver' ? 'HJ' : patientName.slice(0, 2).toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-bold text-sm truncate">{role === 'caregiver' ? 'Henry James' : patientName}</p>
+                    <p className="text-xs text-[var(--text-secondary)] truncate">{userEmail || 'helen@example.com'}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setTab('account'); setMobileSubpageOpen(true); }}
+                  className="w-full min-h-[52px] flex items-center justify-between px-4 text-sm font-semibold text-[var(--text-primary)]"
+                >
+                  <span className="flex items-center gap-3"><User className="w-4 h-4 text-[var(--accent-primary)]" /> View & Edit Profile</span>
+                  <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
+                </button>
+              </div>
+            </section>
+
+            {/* Health & Connections */}
+            <section className="space-y-2">
+              <h2 className="px-1 text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">Health & Connections</h2>
+              <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] overflow-hidden divide-y divide-[var(--border-color)]">
+                {navItems
+                  .filter((i) => ['safety', 'network', 'devices', 'notifications'].includes(i.id))
+                  .map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => { setTab(item.id); setMobileSubpageOpen(true); }}
+                        className="w-full min-h-[52px] flex items-center justify-between px-4 text-sm font-semibold text-[var(--text-primary)]"
+                      >
+                        <span className="flex items-center gap-3"><Icon className="w-4 h-4 text-[var(--accent-primary)]" /> {item.label}</span>
+                        <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
+                      </button>
+                    );
+                  })}
+              </div>
+            </section>
+
+            {/* Personalisation */}
+            <section className="space-y-2">
+              <h2 className="px-1 text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">Personalisation</h2>
+              <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] overflow-hidden divide-y divide-[var(--border-color)]">
+                {navItems
+                  .filter((i) => ['appearance', 'accessibility'].includes(i.id))
+                  .map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => { setTab(item.id); setMobileSubpageOpen(true); }}
+                        className="w-full min-h-[52px] flex items-center justify-between px-4 text-sm font-semibold text-[var(--text-primary)]"
+                      >
+                        <span className="flex items-center gap-3"><Icon className="w-4 h-4 text-[var(--accent-primary)]" /> {item.label}</span>
+                        <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
+                      </button>
+                    );
+                  })}
+              </div>
+            </section>
+
+            {/* Privacy & Support */}
+            <section className="space-y-2">
+              <h2 className="px-1 text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">Privacy & Support</h2>
+              <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] overflow-hidden divide-y divide-[var(--border-color)]">
+                {navItems
+                  .filter((i) => ['privacy', 'support'].includes(i.id))
+                  .map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => { setTab(item.id); setMobileSubpageOpen(true); }}
+                        className="w-full min-h-[52px] flex items-center justify-between px-4 text-sm font-semibold text-[var(--text-primary)]"
+                      >
+                        <span className="flex items-center gap-3"><Icon className="w-4 h-4 text-[var(--accent-primary)]" /> {item.label}</span>
+                        <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
+                      </button>
+                    );
+                  })}
+                <button
+                  type="button"
+                  onClick={() => setConfirm({ title: 'Sign out?', description: 'This ends the current preview session.', label: 'Sign Out', action: () => store.signOut() })}
+                  className="w-full min-h-[52px] flex items-center justify-between px-4 text-sm font-semibold text-[var(--status-alert)]"
+                >
+                  <span className="flex items-center gap-3"><LogOut className="w-4 h-4" /> Sign Out</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+
+        <div className={`min-w-0 ${!mobileSubpageOpen ? 'hidden lg:block' : 'block'}`}>
+          {/* Mobile Subpage Back Header */}
+          <div className="lg:hidden mb-4 flex items-center gap-2 pb-3 border-b border-[var(--border-color)]">
+            <button
+              type="button"
+              onClick={() => setMobileSubpageOpen(false)}
+              className="inline-flex items-center gap-1.5 min-h-[48px] px-2 -ml-2 text-sm font-semibold text-[var(--accent-primary)]"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Settings
+            </button>
+            <span className="text-sm font-bold text-[var(--text-primary)]">
+              / {navItems.find((i) => i.id === tab)?.label}
+            </span>
+          </div>
           {tab === 'account' && (editingProfile ? <EditProfileForm onClose={() => setEditingProfile(false)} /> : <div className="grid gap-4 md:grid-cols-2"><Card title="Personal Information" icon={User} action={<button type="button" onClick={() => setEditingProfile(true)} className="text-xs font-bold" style={{ color: 'var(--accent-primary)' }}>Edit profile</button>}><div className="flex items-center gap-3"><div className="grid h-14 w-14 place-items-center rounded-full text-lg font-bold" style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-primary)' }}>{role === 'caregiver' ? 'HJ' : patientName.slice(0, 2).toUpperCase()}</div><div className="min-w-0"><p className="font-bold">{role === 'caregiver' ? 'Henry James' : patientName}</p><p className="truncate text-xs" style={{ color: 'var(--text-secondary)' }}>{userEmail}</p></div></div><dl className="mt-4 grid grid-cols-2 gap-3 text-xs"><div><dt style={{ color: 'var(--text-secondary)' }}>Phone</dt><dd className="mt-1 font-semibold">Not set</dd></div><div><dt style={{ color: 'var(--text-secondary)' }}>Language</dt><dd className="mt-1 font-semibold">English</dd></div><div><dt style={{ color: 'var(--text-secondary)' }}>Time zone</dt><dd className="mt-1 font-semibold">Asia/Kolkata</dd></div></dl></Card><Card title="Account Security" icon={Lock}><div className="space-y-3 text-sm"><button type="button" className="flex min-h-11 w-full items-center justify-between rounded-lg border px-3 text-xs font-bold" style={{ borderColor: 'var(--border-color)' }}>Change Password <ChevronRight className="h-4 w-4" /></button><div className="flex justify-between text-xs"><span style={{ color: 'var(--text-secondary)' }}>Email verification</span><strong style={{ color: 'var(--status-watch)' }}>Backend required</strong></div><div className="flex justify-between text-xs"><span style={{ color: 'var(--text-secondary)' }}>Two-factor authentication</span><strong>Not configured</strong></div></div></Card><Card title="Account Actions" icon={Trash2} action={<LogOut className="h-4 w-4" />}><div className="grid gap-2"><button type="button" onClick={() => setConfirm({ title: 'Sign out?', description: 'This ends the current preview session.', label: 'Sign Out', action: () => store.signOut() })} className="min-h-11 rounded-lg border px-3 text-left text-xs font-bold" style={{ borderColor: 'var(--border-color)' }}>Sign Out</button><button type="button" onClick={() => setConfirm({ title: 'Sign out and clear local cache?', description: 'Locally cached health snapshots and queued offline actions will be removed.', label: 'Clear & Sign Out', action: () => store.signOut() })} className="min-h-11 rounded-lg border px-3 text-left text-xs font-bold" style={{ borderColor: 'var(--border-color)' }}>Sign Out and Clear Local Cache</button><button type="button" onClick={() => setConfirm({ title: 'Delete account?', description: 'Permanent cloud deletion requires backend support and confirmation.', label: 'Delete Account', action: () => undefined })} className="min-h-11 rounded-lg border px-3 text-left text-xs font-bold" style={{ borderColor: 'var(--status-alert)', color: 'var(--status-alert)' }}>Delete Account</button></div></Card></div>)}
 
           {tab === 'safety' && role === 'patient' && <div className="grid gap-4 md:grid-cols-2"><Card title="Personal Monitoring" icon={HeartPulse}><dl className="grid grid-cols-2 gap-3 text-xs"><div><dt style={{ color: 'var(--text-secondary)' }}>Model version</dt><dd className="mt-1 font-bold">Personal v2.1</dd></div><div><dt style={{ color: 'var(--text-secondary)' }}>Personalisation</dt><dd className="mt-1 font-bold">Calibrating</dd></div><div><dt style={{ color: 'var(--text-secondary)' }}>SpO2 baseline</dt><dd className="mt-1 font-bold">96%</dd></div><div><dt style={{ color: 'var(--text-secondary)' }}>Heart-rate reference</dt><dd className="mt-1 font-bold">72 bpm</dd></div></dl><p className="mt-4 text-xs leading-5" style={{ color: 'var(--text-secondary)' }}>The personalised engine uses authorised baseline data to support risk context. It is not a diagnostic system.</p></Card><Card title="Alert Preferences" icon={Bell}><div className="space-y-3"><div className="flex items-center justify-between gap-3 text-xs"><span>Elevated-risk alerts</span><strong style={{ color: 'var(--status-alert)' }}>Always enabled</strong></div><div className="flex items-center justify-between gap-3 text-xs"><span>Caregiver escalation</span><Toggle checked={consentPush} onChange={() => setConsentPush((value) => !value)} label="Caregiver escalation" /></div><p className="text-xs leading-5" style={{ color: 'var(--text-secondary)' }}>Essential safety alerts cannot be silently disabled. False alarms can be reported only after clinically appropriate acknowledgement.</p></div></Card><Card title="Emergency Information" icon={Shield}><div className="space-y-3 text-xs"><div className="flex justify-between"><span>Primary contact</span><strong>{store.contacts[0]?.name ?? 'Not set'}</strong></div><div className="flex justify-between"><span>Emergency shortcut</span><a href="tel:112" className="font-bold" style={{ color: 'var(--status-alert)' }}>Call 112</a></div><Link to="/patient/contacts" className="flex min-h-11 items-center justify-between rounded-lg border px-3 font-bold" style={{ borderColor: 'var(--border-color)' }}>Manage contacts <ChevronRight className="h-4 w-4" /></Link></div></Card></div>}

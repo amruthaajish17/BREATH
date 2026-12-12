@@ -12,6 +12,7 @@ import { PatientSettings } from './features/patient/PatientSettingsV2';
 import { HealthReportsPage } from './features/reports/HealthReportsPage';
 import { RespiratoryJournal } from './features/patient/RespiratoryJournal';
 import { RiskEnginePage } from './features/patient/RiskEnginePage';
+import { MessagesPage } from './features/patient/MessagesPage';
 import { PatientContacts } from './features/patient/PatientContacts';
 import { PatientDevice } from './features/patient/PatientDevice';
 import { CaregiverHome } from './features/caregiver/CaregiverHome';
@@ -44,6 +45,7 @@ export function App() {
             <Route path="/patient/risk-engine" element={role === 'patient' ? <RiskEnginePage /> : <Navigate to="/caregiver/home" replace />} />
             <Route path="/patient/environment" element={role === 'patient' ? <PatientEnvironment /> : <Navigate to="/caregiver/home" replace />} />
             <Route path="/patient/alerts" element={role === 'patient' ? <PatientAlerts /> : <Navigate to="/caregiver/home" replace />} />
+            <Route path="/patient/messages" element={role === 'patient' ? <MessagesPage /> : <Navigate to="/caregiver/home" replace />} />
             <Route path="/patient/contacts" element={role === 'patient' ? <PatientContacts /> : <Navigate to="/caregiver/home" replace />} />
             <Route path="/patient/device" element={role === 'patient' ? <PatientDevice /> : <Navigate to="/caregiver/home" replace />} />
             <Route path="/patient/settings" element={role === 'patient' ? <PatientSettings /> : <Navigate to="/caregiver/settings" replace />} />
@@ -51,6 +53,7 @@ export function App() {
             <Route path="/caregiver/home" element={role === 'caregiver' ? <CaregiverHome /> : <Navigate to="/patient/home" replace />} />
             <Route path="/caregiver/trends" element={role === 'caregiver' ? <PatientTrends /> : <Navigate to="/patient/home" replace />} />
             <Route path="/caregiver/alerts" element={role === 'caregiver' ? <PatientAlerts /> : <Navigate to="/patient/home" replace />} />
+            <Route path="/caregiver/messages" element={role === 'caregiver' ? <MessagesPage /> : <Navigate to="/patient/home" replace />} />
             <Route path="/caregiver/settings" element={role === 'caregiver' ? <PatientSettings /> : <Navigate to="/patient/settings" replace />} />
 
             <Route path="/dev/evaluation" element={<EvaluationView />} />
