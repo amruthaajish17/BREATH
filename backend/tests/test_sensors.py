@@ -1,6 +1,6 @@
 """Tests for Phase 4 sensor migration, schemas, security, and API endpoints."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 import pytest
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -17,6 +18,7 @@ if str(BACKEND_DIR) not in sys.path:
 from app.core import security  # noqa: E402
 from app.db.supabase import require_supabase_client  # noqa: E402
 from app.main import app  # noqa: E402
+from app.schemas.sensor import SensorReadingCreate  # noqa: E402
 
 MIGRATION_002_PATH = BACKEND_DIR / "supabase" / "migrations" / "002_phase4_sensor_tables.sql"
 
@@ -424,3 +426,34 @@ def test_device_registration_hashes_secret_and_never_exposes_hash(
     assert "device_secret_hash" not in body
     assert captured_insert["device_secret_hash"] == security.hash_device_secret(body["device_secret"])
     assert captured_insert["patient_id"] == patient_id
+
+
+def test_sensor_reading_recorded_at_accepts_slight_future_skew_and_historical() -> None:
+    now_utc = datetime.now(timezone.utc)
+
+    within_skew = SensorReadingCreate(
+        heart_rate=75.0,
+        recorded_at=now_utc + timedelta(minutes=5),
+    )
+    assert within_skew.recorded_at.tzinfo is not None
+
+    historical = SensorReadingCreate(
+        heart_rate=72.0,
+        recorded_at=now_utc - timedelta(days=7),
+    )
+    assert historical.recorded_at < now_utc
+
+
+def test_sensor_reading_recorded_at_rejects_more_than_10_minutes_in_future() -> None:
+    far_future = datetime.now(timezone.utc) + timedelta(minutes=15)
+
+    with pytest.raises(ValidationError, match="10 minutes"):
+        SensorReadingCreate(heart_rate=80.0, recorded_at=far_future)
+
+
+def test_sensor_reading_recorded_at_normalizes_naive_datetime_to_utc() -> None:
+    naive_past = (datetime.now(timezone.utc) - timedelta(hours=1)).replace(tzinfo=None)
+
+    reading = SensorReadingCreate(heart_rate=76.0, recorded_at=naive_past)
+
+    assert reading.recorded_at.tzinfo == timezone.utc

@@ -1,6 +1,6 @@
 """Pydantic schemas for ESP32 sensor devices and real-time sensor readings."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 from uuid import UUID
 
@@ -95,10 +95,16 @@ class SensorReadingCreate(BaseModel):
 
     @field_validator("recorded_at")
     @classmethod
-    def ensure_timezone_aware(cls, value: datetime) -> datetime:
-        if value.tzinfo is None or value.utcoffset() is None:
-            return value.replace(tzinfo=timezone.utc)
-        return value
+    def ensure_timezone_aware_and_not_far_future(cls, value: datetime) -> datetime:
+        normalized = (
+            value.replace(tzinfo=timezone.utc)
+            if value.tzinfo is None or value.utcoffset() is None
+            else value
+        )
+        max_allowed = datetime.now(timezone.utc) + timedelta(minutes=10)
+        if normalized.astimezone(timezone.utc) > max_allowed:
+            raise ValueError("recorded_at cannot be more than 10 minutes in the future.")
+        return normalized
 
     @model_validator(mode="after")
     def require_at_least_one_measurement(self) -> "SensorReadingCreate":
