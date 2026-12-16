@@ -9,7 +9,11 @@ from app.schemas.profile import (
     LinkStatus,
     PatientProfileRead,
     PatientProfileUpdate,
+    ProfileCreate,
+    ProfileProvisionResponse,
     ProfileRead,
+    ProfileUpdate,
+    SelectableUserRole,
     UserRole,
 )
 from app.schemas.sensor import (
@@ -31,7 +35,11 @@ __all__ = [
     "LinkStatus",
     "PatientProfileRead",
     "PatientProfileUpdate",
+    "ProfileCreate",
+    "ProfileProvisionResponse",
     "ProfileRead",
+    "ProfileUpdate",
+    "SelectableUserRole",
     "SensorDeviceCreate",
     "SensorDeviceRegisterResponse",
     "SensorDeviceResponse",

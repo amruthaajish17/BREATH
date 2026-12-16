@@ -21,6 +21,15 @@ device_secret_header = APIKeyHeader(name="X-Device-Secret", auto_error=False)
 
 
 @dataclass(frozen=True)
+class VerifiedAuthUser:
+    """Verified Supabase Auth user identity prior to public.profiles lookup."""
+
+    id: UUID
+    email: str | None
+    access_token: str
+
+
+@dataclass(frozen=True)
 class AuthenticatedUser:
     """Verified Supabase Auth user and profile role."""
 
@@ -57,11 +66,11 @@ def verify_device_secret(secret: str, expected_hash: str) -> bool:
     return hmac.compare_digest(hash_device_secret(secret), expected_hash)
 
 
-def get_current_user(
+def get_verified_auth_user(
     credentials: HTTPAuthorizationCredentials | None = Security(bearer_scheme),
     supabase: Client = Depends(require_supabase_client),
-) -> AuthenticatedUser:
-    """Validate a Supabase Auth Bearer JWT and load the caller's role from public.profiles."""
+) -> VerifiedAuthUser:
+    """Validate a Supabase Auth Bearer JWT without requiring a public.profiles row."""
     if credentials is None or not credentials.credentials.strip():
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -89,11 +98,22 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
 
-    user_client = create_user_supabase_client(token)
+    return VerifiedAuthUser(
+        id=UUID(str(user.id)),
+        email=getattr(user, "email", None),
+        access_token=token,
+    )
+
+
+def get_current_user(
+    auth_user: VerifiedAuthUser = Depends(get_verified_auth_user),
+) -> AuthenticatedUser:
+    """Load the verified user's profile and role from public.profiles."""
+    user_client = create_user_supabase_client(auth_user.access_token)
     profile_resp = (
         user_client.table("profiles")
         .select("id, email, role")
-        .eq("id", str(user.id))
+        .eq("id", str(auth_user.id))
         .limit(1)
         .execute()
     )
@@ -109,7 +129,7 @@ def get_current_user(
         id=UUID(str(profile["id"])),
         email=profile.get("email"),
         role=str(profile["role"]),
-        access_token=token,
+        access_token=auth_user.access_token,
     )
 
 
