@@ -130,3 +130,18 @@ Stores real-time measurements from MAX30102 (`heart_rate`, `spo2`), DHT22 (`room
 To authenticate devices and store readings without using a Supabase `service_role` key, migration `002` creates two `SECURITY DEFINER` RPCs:
 - `public.authenticate_sensor_device(p_device_identifier, p_device_secret_hash)` — verifies the SHA-256 hash and returns safe device metadata (never `device_secret_hash`).
 - `public.ingest_sensor_reading(...)` — atomically re-verifies the device credentials, active flag, and patient role before inserting into `sensor_readings`.
+
+---
+
+## 6. Phase 5 Tables (`003_phase5_alerts_tables.sql`)
+
+Apply [`backend/supabase/migrations/003_phase5_alerts_tables.sql`](../supabase/migrations/003_phase5_alerts_tables.sql) **after** `001` and `002`.
+
+### 6.1 `public.patient_alert_thresholds`
+Stores patient-specific, clinician-approved alert rules (`metric`, `operator`, `threshold_value`, `severity`, `cooldown_seconds`, `is_active`, `clinician_approved`). Only rows with `is_active = TRUE AND clinician_approved = TRUE` are evaluated.
+
+### 6.2 `public.alerts`
+Stores threshold-triggered alerts (`severity` in `'low' | 'medium' | 'high' | 'critical'`, `status` in `'open' | 'acknowledged' | 'resolved'`, `acknowledged_by`, `acknowledged_at`, `triggered_at`). Cooldown deduplication prevents repeated alerts for the same `(patient_id, rule_key)` within `cooldown_seconds`.
+
+### 6.3 `public.alert_notifications`
+Records email and push notification attempts (`sent`, `skipped_unconfigured`, `failed`) for the patient and approved caregivers with `receive_alerts = TRUE`.

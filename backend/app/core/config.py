@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -23,6 +23,22 @@ class Settings(BaseSettings):
     ]
     supabase_url: str | None = None
     supabase_publishable_key: str | None = None
+    max_export_rows: int = Field(default=10000, ge=1, le=100000)
+
+    # Alert evaluation (disabled by default until clinician-approved thresholds exist)
+    alert_evaluation_enabled: bool = False
+    alert_default_cooldown_seconds: int = Field(default=900, ge=0, le=86400)
+
+    # Optional external notification provider settings (never invent or hardcode credentials)
+    smtp_host: str | None = None
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from_email: str | None = None
+    smtp_use_tls: bool = True
+
+    push_webhook_url: str | None = None
+    push_api_key: str | None = None
 
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",
@@ -31,7 +47,17 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    @field_validator("supabase_url", "supabase_publishable_key", mode="before")
+    @field_validator(
+        "supabase_url",
+        "supabase_publishable_key",
+        "smtp_host",
+        "smtp_username",
+        "smtp_password",
+        "smtp_from_email",
+        "push_webhook_url",
+        "push_api_key",
+        mode="before",
+    )
     @classmethod
     def normalize_optional_str(cls, value: Any) -> str | None:
         """Convert blank or whitespace-only credential strings to None."""
@@ -44,6 +70,16 @@ class Settings(BaseSettings):
     def is_supabase_configured(self) -> bool:
         """Return True when both Supabase URL and publishable key are set."""
         return bool(self.supabase_url and self.supabase_publishable_key)
+
+    @property
+    def is_email_configured(self) -> bool:
+        """Return True when SMTP host and sender address are configured."""
+        return bool(self.smtp_host and self.smtp_from_email)
+
+    @property
+    def is_push_configured(self) -> bool:
+        """Return True when a push notification webhook endpoint is configured."""
+        return bool(self.push_webhook_url)
 
     @field_validator("allowed_origins", mode="before")
     @classmethod

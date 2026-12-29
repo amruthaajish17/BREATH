@@ -61,3 +61,19 @@ class ProfileRepository:
         )
         rows = response.data or []
         return dict(rows[0]) if rows else None
+
+    def get_patient_profile(self, user_id: UUID) -> dict[str, Any] | None:
+        response = self._client.table("patient_profiles").select(
+            "user_id, date_of_birth, asthma_severity, height, personal_best_pef, created_at, updated_at"
+        ).eq("user_id", str(user_id)).limit(1).execute()
+        rows = response.data or []
+        return dict(rows[0]) if rows else None
+
+    def upsert_patient_profile(self, user_id: UUID, values: dict[str, Any]) -> dict[str, Any]:
+        response = self._client.table("patient_profiles").upsert(
+            {"user_id": str(user_id), **values}, on_conflict="user_id"
+        ).execute()
+        rows = response.data or []
+        if not rows:
+            raise RuntimeError("Supabase did not return the patient profile.")
+        return dict(rows[0])

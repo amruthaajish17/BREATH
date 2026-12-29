@@ -144,6 +144,7 @@ class SensorReadingIngestResponse(BaseModel):
     status: Literal["accepted"] = "accepted"
     message: str = "Sensor reading stored successfully."
     reading: SensorReadingResponse
+    alerts_triggered: int = 0
 
 
 class SensorReadingListResponse(BaseModel):

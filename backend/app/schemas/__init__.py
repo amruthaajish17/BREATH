@@ -1,5 +1,18 @@
 """Pydantic schemas for request validation and API responses."""
 
+from app.schemas.alert import (
+    AlertEvaluationSummary,
+    AlertListResponse,
+    AlertMetric,
+    AlertNotificationRead,
+    AlertRead,
+    AlertSeverity,
+    AlertStatus,
+    AlertThresholdRead,
+    NotificationChannel,
+    NotificationDeliveryStatus,
+    ThresholdOperator,
+)
 from app.schemas.health import HealthResponse
 from app.schemas.profile import (
     AsthmaSeverity,
@@ -27,12 +40,22 @@ from app.schemas.sensor import (
 )
 
 __all__ = [
+    "AlertEvaluationSummary",
+    "AlertListResponse",
+    "AlertMetric",
+    "AlertNotificationRead",
+    "AlertRead",
+    "AlertSeverity",
+    "AlertStatus",
+    "AlertThresholdRead",
     "AsthmaSeverity",
     "CaregiverPatientLinkCreate",
     "CaregiverPatientLinkRead",
     "CaregiverPatientLinkUpdate",
     "HealthResponse",
     "LinkStatus",
+    "NotificationChannel",
+    "NotificationDeliveryStatus",
     "PatientProfileRead",
     "PatientProfileUpdate",
     "ProfileCreate",
@@ -47,5 +70,6 @@ __all__ = [
     "SensorReadingIngestResponse",
     "SensorReadingListResponse",
     "SensorReadingResponse",
+    "ThresholdOperator",
     "UserRole",
 ]

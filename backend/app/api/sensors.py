@@ -5,6 +5,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Query, status
 from supabase import Client
 
+from app.core.config import Settings, get_settings
 from app.core.security import (
     AuthenticatedDevice,
     AuthenticatedUser,
@@ -12,6 +13,7 @@ from app.core.security import (
     get_current_patient,
 )
 from app.db.supabase import create_user_supabase_client, require_supabase_client
+from app.repositories.alert_repo import AlertRepository
 from app.repositories.sensor_repo import SensorRepository
 from app.schemas.sensor import (
     SensorDeviceCreate,
@@ -22,6 +24,7 @@ from app.schemas.sensor import (
     SensorReadingListResponse,
     SensorReadingResponse,
 )
+from app.services.alert_service import AlertService
 from app.services.sensor_service import SensorService
 
 router = APIRouter(prefix="/sensors", tags=["Sensors"])
@@ -29,9 +32,15 @@ router = APIRouter(prefix="/sensors", tags=["Sensors"])
 
 def get_device_sensor_service(
     supabase: Client = Depends(require_supabase_client),
+    settings: Settings = Depends(get_settings),
 ) -> SensorService:
     """Service dependency for ESP32 device ingestion endpoints."""
-    return SensorService(SensorRepository(supabase))
+    alert_service = (
+        AlertService(repository=AlertRepository(supabase), settings=settings)
+        if settings.alert_evaluation_enabled
+        else None
+    )
+    return SensorService(SensorRepository(supabase), alert_service=alert_service)
 
 
 def get_patient_sensor_service(

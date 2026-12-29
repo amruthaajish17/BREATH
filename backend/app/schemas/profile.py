@@ -89,6 +89,13 @@ class PatientProfileBase(BaseModel):
 class PatientProfileUpdate(PatientProfileBase):
     """Payload for updating patient baseline clinical details."""
 
+    @field_validator("date_of_birth")
+    @classmethod
+    def validate_date_of_birth(cls, value: date | None) -> date | None:
+        if value is not None and value > date.today():
+            raise ValueError("date_of_birth cannot be in the future.")
+        return value
+
 
 class PatientProfileRead(PatientProfileBase):
     """Read schema for public.patient_profiles."""
@@ -116,9 +123,17 @@ class CaregiverPatientLinkCreate(BaseModel):
 class CaregiverPatientLinkUpdate(BaseModel):
     """Payload for a patient to approve/reject or adjust link permissions."""
 
+    model_config = ConfigDict(extra="forbid")
+
     status: LinkStatus | None = None
     receive_alerts: bool | None = None
     view_health_data: bool | None = None
+
+    @model_validator(mode="after")
+    def require_an_update(self) -> "CaregiverPatientLinkUpdate":
+        if all(value is None for value in (self.status, self.receive_alerts, self.view_health_data)):
+            raise ValueError("At least one non-null link update must be provided.")
+        return self
 
 
 class CaregiverPatientLinkRead(BaseModel):

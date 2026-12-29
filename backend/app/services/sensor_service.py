@@ -3,6 +3,8 @@
 from datetime import datetime
 import logging
 
+from typing import TYPE_CHECKING
+
 from fastapi import HTTPException, status
 
 from app.core.security import (
@@ -22,14 +24,22 @@ from app.schemas.sensor import (
     SensorReadingResponse,
 )
 
+if TYPE_CHECKING:
+    from app.services.alert_service import AlertService
+
 logger = logging.getLogger("breath.backend.sensors")
 
 
 class SensorService:
     """Coordinates validation, security checks, and persistence for sensor APIs."""
 
-    def __init__(self, repository: SensorRepository) -> None:
+    def __init__(
+        self,
+        repository: SensorRepository,
+        alert_service: "AlertService | None" = None,
+    ) -> None:
         self._repo = repository
+        self._alert_service = alert_service
 
     def register_device(
         self,
@@ -97,8 +107,17 @@ class SensorService:
                 detail="Failed to store sensor reading.",
             ) from exc
 
+        alerts_triggered = 0
+        if self._alert_service is not None:
+            try:
+                summary = self._alert_service.evaluate_reading_for_device(device=device, reading_row=row)
+                alerts_triggered = summary.alerts_created
+            except Exception as exc:
+                logger.warning("Alert evaluation failed after reading ingestion (%s).", type(exc).__name__)
+
         return SensorReadingIngestResponse(
             reading=SensorReadingResponse(**row),
+            alerts_triggered=alerts_triggered,
         )
 
     def get_patient_readings(
