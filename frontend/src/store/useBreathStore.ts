@@ -27,20 +27,52 @@ import {
   purgeAllOfflineData,
   removeOfflineAction,
 } from '../offline/queue';
+import { supabase } from '../lib/supabase';
+import { breathApi, type BackendAlert } from '../lib/api';
+
+let livePollTimer: number | null = null;
+
+function mapBackendAlert(a: BackendAlert): AlertIncident {
+  const type =
+    a.metric === 'spo2'
+      ? 'Low SpO2'
+      : a.metric === 'heart_rate'
+        ? 'High Heart Rate'
+        : 'Elevated Risk';
+
+  return {
+    id: a.id,
+    type,
+    reason: a.message,
+    spo2: a.metric === 'spo2' ? a.observed_value : null,
+    heartRate: a.metric === 'heart_rate' ? a.observed_value : null,
+    onsetTime: a.triggered_at,
+    status: a.status === 'acknowledged' || a.status === 'resolved' ? 'Acknowledged' : 'New',
+    acknowledgedAt: a.acknowledged_at ?? undefined,
+    tierReached: a.severity === 'critical' || a.severity === 'high' ? 3 : 2,
+    explanations: [],
+    timeline: [
+      { step: 'Detected', timestamp: a.triggered_at, detail: a.message },
+      ...(a.acknowledged_at
+        ? [{ step: 'Acknowledged' as const, timestamp: a.acknowledged_at }]
+        : []),
+    ],
+  };
+}
 
 interface BreathState {
   isAuthenticated: boolean;
+  isLiveMode: boolean;
+  accessToken: string | null;
   userEmail: string;
   patientName: string;
   role: UserRole;
 
-  // Appearance & Accessibility
   appearance: AppearanceMode;
   accentTheme: AccentTheme;
   textSize: TextSize;
   highContrast: boolean;
 
-  // Monitoring & Device State
   isOffline: boolean;
   isStale: boolean;
   isSyncing: boolean;
@@ -53,7 +85,6 @@ interface BreathState {
   device: DeviceStatus;
   environment: EnvironmentReading;
 
-  // Collections
   alerts: AlertIncident[];
   contacts: EmergencyContact[];
   linkedCaregivers: LinkedCaregiver[];
@@ -63,8 +94,9 @@ interface BreathState {
   pendingQueueCount: number;
   toastMessage: string | null;
 
-  // Actions
   signIn: (email: string, role?: UserRole) => void;
+  signInWithBackend: (email: string, password: string) => Promise<{ role: UserRole }>;
+  fetchLiveData: () => Promise<void>;
   signOut: () => Promise<void>;
   setRole: (role: UserRole) => void;
   setAppearance: (mode: AppearanceMode) => void;
@@ -86,7 +118,12 @@ interface BreathState {
   clearToast: () => void;
 }
 
-function applyThemeToDom(appearance: AppearanceMode, accent: AccentTheme, textSize: TextSize, highContrast: boolean) {
+function applyThemeToDom(
+  appearance: AppearanceMode,
+  accent: AccentTheme,
+  textSize: TextSize,
+  highContrast: boolean
+) {
   const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true;
   const isDark = appearance === 'dark' || (appearance === 'system' && prefersDark);
   document.documentElement.classList.toggle('dark', isDark);
@@ -99,16 +136,11 @@ function applyThemeToDom(appearance: AppearanceMode, accent: AccentTheme, textSi
       JSON.stringify({ appearance, accentTheme: accent, textSize, highContrast })
     );
   } catch {
-    // Ignore storage errors in restricted environments
+    // Ignore storage errors
   }
 }
 
-function loadThemePrefs(): {
-  appearance: AppearanceMode;
-  accentTheme: AccentTheme;
-  textSize: TextSize;
-  highContrast: boolean;
-} {
+function loadThemePrefs() {
   const defaults = {
     appearance: 'dark' as AppearanceMode,
     accentTheme: 'ocean' as AccentTheme,
@@ -143,6 +175,8 @@ const previewEmail = window.sessionStorage.getItem('breath-preview-email');
 
 export const useBreathStore = create<BreathState>((set, get) => ({
   isAuthenticated: previewRole === 'patient' || previewRole === 'caregiver',
+  isLiveMode: false,
+  accessToken: null,
   userEmail: previewEmail ?? '',
   patientName: 'Helen',
   role: previewRole === 'caregiver' ? 'caregiver' : 'patient',
@@ -161,11 +195,7 @@ export const useBreathStore = create<BreathState>((set, get) => ({
   currentHr: 72,
   currentRespRate: 16,
   lastUpdated: new Date().toISOString(),
-  device: {
-    ...MOCK_DEVICE,
-    pendingRecords: 0,
-    wifiSsid: "Helen's Home",
-  },
+  device: { ...MOCK_DEVICE, pendingRecords: 0, wifiSsid: "Helen's Home" },
   environment: MOCK_ENVIRONMENT,
   alerts: MOCK_ALERTS,
   contacts: MOCK_CONTACTS,
@@ -220,18 +250,124 @@ export const useBreathStore = create<BreathState>((set, get) => ({
     window.sessionStorage.setItem('breath-preview-email', email);
     set({
       isAuthenticated: true,
+      isLiveMode: false,
+      accessToken: null,
       userEmail: email,
       role,
-      toastMessage: `Signed in as ${email}`,
+      toastMessage: `Signed in to preview as ${email}`,
     });
   },
 
+  signInWithBackend: async (email, password) => {
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error || !data.session) {
+      throw new Error(error?.message || 'Invalid email or password.');
+    }
+    const token = data.session.access_token;
+    const profile = await breathApi.getProfile(token);
+    const mappedRole: UserRole = profile.role === 'caregiver' ? 'caregiver' : 'patient';
+
+    set({
+      isAuthenticated: true,
+      isLiveMode: true,
+      accessToken: token,
+      userEmail: profile.email,
+      patientName: profile.full_name,
+      role: mappedRole,
+      toastMessage: `Connected live as ${profile.full_name}`,
+    });
+
+    await get().fetchLiveData();
+
+    if (livePollTimer !== null) window.clearInterval(livePollTimer);
+    livePollTimer = window.setInterval(() => {
+      if (get().isLiveMode && !get().isOffline) {
+        void get().fetchLiveData();
+      }
+    }, 2000);
+
+    return { role: mappedRole };
+  },
+
+  fetchLiveData: async () => {
+    const { accessToken, isLiveMode } = get();
+    if (!isLiveMode || !accessToken) return;
+
+    try {
+      const [latestRes, devicesRes, alertsRes] = await Promise.allSettled([
+        breathApi.getLatestReading(accessToken),
+        breathApi.getDevices(accessToken),
+        breathApi.getAlerts(accessToken),
+      ]);
+
+      set((state) => {
+        const next: Partial<BreathState> = {};
+
+        if (latestRes.status === 'fulfilled') {
+          const r = latestRes.value;
+          const spo2 = r.spo2 !== null ? Math.round(r.spo2) : null;
+          const hr = r.heart_rate !== null ? Math.round(r.heart_rate) : null;
+          const hasFinger = spo2 !== null || hr !== null;
+
+          let risk: RiskState = 'OK';
+          if ((spo2 !== null && spo2 < 91) || (hr !== null && hr > 120)) risk = 'ALERT';
+          else if ((spo2 !== null && spo2 <= 94) || (hr !== null && hr >= 100)) risk = 'Elevated Risk';
+
+          next.currentSpo2 = spo2;
+          next.currentHr = hr;
+          next.signalQuality = hasFinger ? 'good' : 'no_contact';
+          next.riskState = risk;
+          next.lastUpdated = r.recorded_at;
+          next.isStale = Date.now() - new Date(r.recorded_at).getTime() > 5 * 60 * 1000;
+          next.environment = {
+            aqiRelative: r.air_quality !== null ? Math.round(r.air_quality) : state.environment.aqiRelative,
+            temperatureC: r.room_temperature !== null ? Number(r.room_temperature.toFixed(1)) : state.environment.temperatureC,
+            humidityPercent: r.humidity !== null ? Math.round(r.humidity) : state.environment.humidityPercent,
+            source: 'BREATH ESP32 (BME680)',
+            timestamp: r.recorded_at,
+          };
+          next.device = {
+            ...state.device,
+            connected: true,
+            wifiConnected: true,
+            lastSync: r.received_at,
+            pendingRecords: 0,
+          };
+        }
+
+        if (devicesRes.status === 'fulfilled' && devicesRes.value.length > 0) {
+          const d = devicesRes.value[0];
+          next.device = {
+            ...(next.device ?? state.device),
+            name: `${d.device_name} (${d.device_identifier})`,
+            connected: d.is_active,
+          };
+        }
+
+        if (alertsRes.status === 'fulfilled') {
+          next.alerts = alertsRes.value.items.map(mapBackendAlert);
+        }
+
+        return next;
+      });
+    } catch {
+      // Keep last known reading on transient poll hiccup
+    }
+  },
+
   signOut: async () => {
+    if (livePollTimer !== null) {
+      window.clearInterval(livePollTimer);
+      livePollTimer = null;
+    }
+    await supabase.auth.signOut().catch(() => {});
     await purgeAllOfflineData();
     window.sessionStorage.removeItem('breath-preview-role');
     window.sessionStorage.removeItem('breath-preview-email');
     set({
       isAuthenticated: false,
+      isLiveMode: false,
+      accessToken: null,
       pendingQueueCount: 0,
       toastMessage: 'Signed out and cleared local health cache.',
     });
@@ -283,8 +419,11 @@ export const useBreathStore = create<BreathState>((set, get) => ({
           m.deliveryState === 'Pending sync' ? { ...m, deliveryState: 'Delivered' } : m
         ),
         toastMessage:
-          queued.length > 0 ? `Replayed ${queued.length} queued offline action(s).` : 'Connection restored.',
+          queued.length > 0
+            ? `Replayed ${queued.length} queued offline action(s).`
+            : 'Connection restored.',
       }));
+      if (get().isLiveMode) void get().fetchLiveData();
     } else {
       set({ toastMessage: 'Offline mode enabled. Tier 1 local alerts remain active.' });
     }
@@ -293,55 +432,20 @@ export const useBreathStore = create<BreathState>((set, get) => ({
   setSimulatedScenario: (scenario) => {
     const now = new Date().toISOString();
     if (scenario === 'OK') {
-      set({
-        riskState: 'OK',
-        signalQuality: 'good',
-        isStale: false,
-        currentSpo2: 96,
-        currentHr: 72,
-        currentRespRate: 16,
-        lastUpdated: now,
-      });
+      set({ riskState: 'OK', signalQuality: 'good', isStale: false, currentSpo2: 96, currentHr: 72, currentRespRate: 16, lastUpdated: now });
     } else if (scenario === 'Elevated Risk') {
-      set({
-        riskState: 'Elevated Risk',
-        signalQuality: 'good',
-        isStale: false,
-        currentSpo2: 92,
-        currentHr: 88,
-        currentRespRate: 20,
-        lastUpdated: now,
-      });
+      set({ riskState: 'Elevated Risk', signalQuality: 'good', isStale: false, currentSpo2: 92, currentHr: 88, currentRespRate: 20, lastUpdated: now });
     } else if (scenario === 'ALERT') {
-      set({
-        riskState: 'ALERT',
-        signalQuality: 'good',
-        isStale: false,
-        currentSpo2: 88,
-        currentHr: 122,
-        currentRespRate: 24,
-        lastUpdated: now,
-      });
+      set({ riskState: 'ALERT', signalQuality: 'good', isStale: false, currentSpo2: 88, currentHr: 122, currentRespRate: 24, lastUpdated: now });
     } else if (scenario === 'No Contact') {
-      set({
-        riskState: 'OK',
-        signalQuality: 'no_contact',
-        isStale: false,
-        currentSpo2: null,
-        currentHr: null,
-        currentRespRate: null,
-        lastUpdated: now,
-      });
+      set({ riskState: 'OK', signalQuality: 'no_contact', isStale: false, currentSpo2: null, currentHr: null, currentRespRate: null, lastUpdated: now });
     } else if (scenario === 'Stale') {
-      set({
-        isStale: true,
-        lastUpdated: new Date(Date.now() - 45 * 60 * 1000).toISOString(),
-      });
+      set({ isStale: true, lastUpdated: new Date(Date.now() - 45 * 60 * 1000).toISOString() });
     }
   },
 
-  acknowledgeAlert: async (alertId, actor = 'Helen (Patient)') => {
-    const { isOffline, userEmail } = get();
+  acknowledgeAlert: async (alertId, actor = 'Patient') => {
+    const { isOffline, isLiveMode, accessToken, userEmail } = get();
     const now = new Date().toISOString();
     if (isOffline) {
       await enqueueOfflineAction({
@@ -352,6 +456,8 @@ export const useBreathStore = create<BreathState>((set, get) => ({
         payload: { actor, timestamp: now },
         createdAt: now,
       });
+    } else if (isLiveMode && accessToken) {
+      await breathApi.acknowledgeAlert(accessToken, alertId).catch(() => {});
     }
     set((state) => ({
       pendingQueueCount: isOffline ? state.pendingQueueCount + 1 : state.pendingQueueCount,
@@ -437,10 +543,7 @@ export const useBreathStore = create<BreathState>((set, get) => ({
   },
 
   addContact: async (contact) => {
-    const newContact: EmergencyContact = {
-      ...contact,
-      id: `c-${Date.now()}`,
-    };
+    const newContact: EmergencyContact = { ...contact, id: `c-${Date.now()}` };
     set((state) => ({
       contacts: [...state.contacts, newContact],
       toastMessage: `Saved ${contact.name} to emergency contacts.`,
@@ -470,11 +573,16 @@ export const useBreathStore = create<BreathState>((set, get) => ({
   unpairDevice: () =>
     set((state) => ({
       device: { ...state.device, connected: false },
-      toastMessage: 'BREATH Watch S3 unpaired.',
+      toastMessage: 'BREATH Watch unpaired.',
     })),
 
   syncNow: async () => {
     set({ isSyncing: true });
+    if (get().isLiveMode) {
+      await get().fetchLiveData();
+      set({ isSyncing: false, toastMessage: 'Live sync complete.' });
+      return;
+    }
     await new Promise((r) => setTimeout(r, 450));
     const now = new Date().toISOString();
     set((state) => ({

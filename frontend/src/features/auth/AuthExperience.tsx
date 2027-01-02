@@ -36,7 +36,7 @@ function AuthLayout({ children }: { children: React.ReactNode }) {
 
 export function SignInScreen() {
   const navigate = useNavigate();
-  const { signIn, isOffline, toggleOffline } = useBreathStore();
+  const { signIn, signInWithBackend, isOffline, toggleOffline } = useBreathStore();
   const [role, setRole] = useState<UserRole>('patient');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -90,7 +90,7 @@ export function SignInScreen() {
               </div>
             )}
 
-            <form className="mt-7 space-y-4" onSubmit={(event) => {
+            <form className="mt-7 space-y-4" onSubmit={async (event) => {
               event.preventDefault();
               setError('');
               if (!email || !password) {
@@ -98,10 +98,14 @@ export function SignInScreen() {
                 return;
               }
               setLoading(true);
-              window.setTimeout(() => {
+              try {
+                const { role: accountRole } = await signInWithBackend(email, password);
+                navigate(accountRole === 'caregiver' ? '/caregiver/home' : '/patient/home');
+              } catch (err) {
+                setError(err instanceof Error ? err.message : 'Unable to sign in.');
+              } finally {
                 setLoading(false);
-                setError('Authentication backend is not configured in this build. No account session was created.');
-              }, 500);
+              }
             }}>
               <fieldset>
                 <legend className="mb-2 text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>Sign in as</legend>
