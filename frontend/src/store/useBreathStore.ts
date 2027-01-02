@@ -28,9 +28,43 @@ import {
   removeOfflineAction,
 } from '../offline/queue';
 import { supabase } from '../lib/supabase';
-import { breathApi, type BackendAlert } from '../lib/api';
+import { breathApi, type BackendAlert, type BackendSensorReading } from '../lib/api';
 
 let livePollTimer: number | null = null;
+let realtimeChannel: ReturnType<typeof supabase.channel> | null = null;
+
+function applySensorReading(state: BreathState, r: BackendSensorReading): Partial<BreathState> {
+  const spo2 = r.spo2 !== null ? Math.round(r.spo2) : null;
+  const hr = r.heart_rate !== null ? Math.round(r.heart_rate) : null;
+  const hasFinger = spo2 !== null || hr !== null;
+
+  let risk: RiskState = 'OK';
+  if ((spo2 !== null && spo2 < 91) || (hr !== null && hr > 120)) risk = 'ALERT';
+  else if ((spo2 !== null && spo2 <= 94) || (hr !== null && hr >= 100)) risk = 'Elevated Risk';
+
+  return {
+    currentSpo2: spo2,
+    currentHr: hr,
+    signalQuality: hasFinger ? 'good' : 'no_contact',
+    riskState: risk,
+    lastUpdated: r.recorded_at,
+    isStale: Date.now() - new Date(r.recorded_at).getTime() > 5 * 60 * 1000,
+    environment: {
+      aqiRelative: r.air_quality !== null ? Math.round(r.air_quality) : state.environment.aqiRelative,
+      temperatureC: r.room_temperature !== null ? Number(r.room_temperature.toFixed(1)) : state.environment.temperatureC,
+      humidityPercent: r.humidity !== null ? Math.round(r.humidity) : state.environment.humidityPercent,
+      source: 'BREATH ESP32 (BME680)',
+      timestamp: r.recorded_at,
+    },
+    device: {
+      ...state.device,
+      connected: true,
+      wifiConnected: true,
+      lastSync: r.received_at ?? r.recorded_at,
+      pendingRecords: 0,
+    },
+  };
+}
 
 function mapBackendAlert(a: BackendAlert): AlertIncident {
   const type =
@@ -173,13 +207,37 @@ applyThemeToDom(
 const previewRole = window.sessionStorage.getItem('breath-preview-role');
 const previewEmail = window.sessionStorage.getItem('breath-preview-email');
 
+interface LiveSessionMeta {
+  email: string;
+  patientName: string;
+  role: UserRole;
+}
+
+function loadLiveSessionMeta(): LiveSessionMeta | null {
+  try {
+    const raw = window.localStorage.getItem('breath-live-session');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.email) return null;
+    return {
+      email: parsed.email,
+      patientName: parsed.patientName ?? 'Patient',
+      role: parsed.role === 'caregiver' ? 'caregiver' : 'patient',
+    };
+  } catch {
+    return null;
+  }
+}
+
+const savedLive = loadLiveSessionMeta();
+
 export const useBreathStore = create<BreathState>((set, get) => ({
-  isAuthenticated: previewRole === 'patient' || previewRole === 'caregiver',
-  isLiveMode: false,
+  isAuthenticated: Boolean(savedLive) || previewRole === 'patient' || previewRole === 'caregiver',
+  isLiveMode: Boolean(savedLive),
   accessToken: null,
-  userEmail: previewEmail ?? '',
-  patientName: 'Helen',
-  role: previewRole === 'caregiver' ? 'caregiver' : 'patient',
+  userEmail: savedLive?.email ?? previewEmail ?? '',
+  patientName: savedLive?.patientName ?? 'Helen',
+  role: savedLive?.role ?? (previewRole === 'caregiver' ? 'caregiver' : 'patient'),
 
   appearance: initialThemePrefs.appearance,
   accentTheme: initialThemePrefs.accentTheme,
@@ -267,6 +325,15 @@ export const useBreathStore = create<BreathState>((set, get) => ({
     const profile = await breathApi.getProfile(token);
     const mappedRole: UserRole = profile.role === 'caregiver' ? 'caregiver' : 'patient';
 
+    try {
+      window.localStorage.setItem(
+        'breath-live-session',
+        JSON.stringify({ email: profile.email, patientName: profile.full_name, role: mappedRole })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+
     set({
       isAuthenticated: true,
       isLiveMode: true,
@@ -278,13 +345,7 @@ export const useBreathStore = create<BreathState>((set, get) => ({
     });
 
     await get().fetchLiveData();
-
-    if (livePollTimer !== null) window.clearInterval(livePollTimer);
-    livePollTimer = window.setInterval(() => {
-      if (get().isLiveMode && !get().isOffline) {
-        void get().fetchLiveData();
-      }
-    }, 2000);
+    startLiveSync();
 
     return { role: mappedRole };
   },
@@ -304,35 +365,7 @@ export const useBreathStore = create<BreathState>((set, get) => ({
         const next: Partial<BreathState> = {};
 
         if (latestRes.status === 'fulfilled') {
-          const r = latestRes.value;
-          const spo2 = r.spo2 !== null ? Math.round(r.spo2) : null;
-          const hr = r.heart_rate !== null ? Math.round(r.heart_rate) : null;
-          const hasFinger = spo2 !== null || hr !== null;
-
-          let risk: RiskState = 'OK';
-          if ((spo2 !== null && spo2 < 91) || (hr !== null && hr > 120)) risk = 'ALERT';
-          else if ((spo2 !== null && spo2 <= 94) || (hr !== null && hr >= 100)) risk = 'Elevated Risk';
-
-          next.currentSpo2 = spo2;
-          next.currentHr = hr;
-          next.signalQuality = hasFinger ? 'good' : 'no_contact';
-          next.riskState = risk;
-          next.lastUpdated = r.recorded_at;
-          next.isStale = Date.now() - new Date(r.recorded_at).getTime() > 5 * 60 * 1000;
-          next.environment = {
-            aqiRelative: r.air_quality !== null ? Math.round(r.air_quality) : state.environment.aqiRelative,
-            temperatureC: r.room_temperature !== null ? Number(r.room_temperature.toFixed(1)) : state.environment.temperatureC,
-            humidityPercent: r.humidity !== null ? Math.round(r.humidity) : state.environment.humidityPercent,
-            source: 'BREATH ESP32 (BME680)',
-            timestamp: r.recorded_at,
-          };
-          next.device = {
-            ...state.device,
-            connected: true,
-            wifiConnected: true,
-            lastSync: r.received_at,
-            pendingRecords: 0,
-          };
+          Object.assign(next, applySensorReading(state, latestRes.value));
         }
 
         if (devicesRes.status === 'fulfilled' && devicesRes.value.length > 0) {
@@ -360,8 +393,13 @@ export const useBreathStore = create<BreathState>((set, get) => ({
       window.clearInterval(livePollTimer);
       livePollTimer = null;
     }
+    if (realtimeChannel) {
+      void supabase.removeChannel(realtimeChannel);
+      realtimeChannel = null;
+    }
     await supabase.auth.signOut().catch(() => {});
     await purgeAllOfflineData();
+    window.localStorage.removeItem('breath-live-session');
     window.sessionStorage.removeItem('breath-preview-role');
     window.sessionStorage.removeItem('breath-preview-email');
     set({
@@ -596,3 +634,93 @@ export const useBreathStore = create<BreathState>((set, get) => ({
 
   clearToast: () => set({ toastMessage: null }),
 }));
+
+function startLiveSync() {
+  if (realtimeChannel) {
+    void supabase.removeChannel(realtimeChannel);
+    realtimeChannel = null;
+  }
+
+  realtimeChannel = supabase
+    .channel('breath-live')
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'sensor_readings' },
+      (payload) => {
+        const { isLiveMode, isOffline } = useBreathStore.getState();
+        if (!isLiveMode || isOffline) return;
+        const row = payload.new as BackendSensorReading;
+        useBreathStore.setState((state) => applySensorReading(state, row));
+      }
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'alerts' },
+      () => {
+        const { isLiveMode, isOffline, fetchLiveData } = useBreathStore.getState();
+        if (isLiveMode && !isOffline) {
+          void fetchLiveData();
+        }
+      }
+    )
+    .subscribe();
+
+  if (livePollTimer !== null) window.clearInterval(livePollTimer);
+  livePollTimer = window.setInterval(() => {
+    const { isLiveMode, isOffline, fetchLiveData } = useBreathStore.getState();
+    if (isLiveMode && !isOffline) {
+      void fetchLiveData();
+    }
+  }, 30000);
+}
+
+async function restoreLiveSession() {
+  const { data } = await supabase.auth.getSession();
+  const session = data.session;
+
+  if (!session) {
+    if (window.localStorage.getItem('breath-live-session')) {
+      window.localStorage.removeItem('breath-live-session');
+      useBreathStore.setState({
+        isAuthenticated: false,
+        isLiveMode: false,
+        accessToken: null,
+      });
+    }
+    return;
+  }
+
+  const token = session.access_token;
+  useBreathStore.setState({
+    isAuthenticated: true,
+    isLiveMode: true,
+    accessToken: token,
+  });
+
+  try {
+    const profile = await breathApi.getProfile(token);
+    const mappedRole: UserRole = profile.role === 'caregiver' ? 'caregiver' : 'patient';
+    window.localStorage.setItem(
+      'breath-live-session',
+      JSON.stringify({ email: profile.email, patientName: profile.full_name, role: mappedRole })
+    );
+    useBreathStore.setState({
+      userEmail: profile.email,
+      patientName: profile.full_name,
+      role: mappedRole,
+    });
+  } catch {
+    // Keep cached profile metadata if Render is briefly waking up
+  }
+
+  await useBreathStore.getState().fetchLiveData();
+  startLiveSync();
+}
+
+supabase.auth.onAuthStateChange((_event, session) => {
+  if (session?.access_token && useBreathStore.getState().isLiveMode) {
+    useBreathStore.setState({ accessToken: session.access_token });
+  }
+});
+
+void restoreLiveSession();
